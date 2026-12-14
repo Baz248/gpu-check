@@ -1,4 +1,4 @@
-# gpu-wrong-results-check
+# gpu-check
 
 Small tests that look for "gross errors" on AMD Radeon GPUs with ROCm and PyTorch.
 
