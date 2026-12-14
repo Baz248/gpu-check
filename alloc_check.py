@@ -12,7 +12,7 @@ PYTORCH_CUDA_ALLOC_CONF, PYTORCH_HIP_ALLOC_CONF, PYTORCH_ALLOC_CONF.
 Checks: (1) the True and False arms must really have the setting asked for, (2) every arm agrees with the CPU result within a tolerance.
 Run-to-run differences are printed; small ones are normal for half-precision conv gradients.
 
-  HIP_VISIBLE_DEVICES=0 python alloc_check.py [--runs 4] [--size 64] [--dtype float32]
+  HIP_VISIBLE_DEVICES=0 python alloc_check.py [--runs 4] [--size 64] [--dtype bfloat16]
 
 If your environment has a startup file (.pth) that rewrites the allocator setting, the readback shows it and
 the check reports "setting NOT applied". Then run with the guard off, for example:  python -S alloc_check.py
@@ -59,7 +59,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--runs', type=int, default=4, help='GPU runs per arm')
     ap.add_argument('--size', type=int, default=64, help='conv volume edge (size^3 voxels)')
-    ap.add_argument('--dtype', default='float32', choices=['bfloat16', 'float16', 'float32'])
+    ap.add_argument('--dtype', default='bfloat16', choices=['bfloat16', 'float16', 'float32'])
     ap.add_argument('--tol', type=float, default=None, help='GPU vs CPU tolerance relative to max|cpu| (default 0.1 bf16, 0.05 fp16, 1e-3 fp32)')
     a = ap.parse_args()
     import tempfile, torch

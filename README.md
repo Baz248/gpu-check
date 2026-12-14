@@ -101,8 +101,9 @@ Run the same test with the card at the clock and power limit you really use. Our
 4. **`expandable_segments:True` gave silent wrong results.** On torch 2.15.0+rocm10.2.0 we saw non-repeatable results
    (different numbers on every run, about half of the values off by more than 0.01, no error message) in a 3-D conv network.
    With `expandable_segments:False` the results were repeatable and matched the CPU. `alloc_check.py` shows this on a small conv.
-   It is intermittent: on one card with torch 2.15.0+rocm10.2.0 the True arm was wrong in 3 of 5 invocations
-   (error equal to the size of the result) and clean in the other 2, while the False arm was always right. Run it several times.
+   On one card with torch 2.15.0+rocm10.2.0, in bf16 (the default), the True arm was wrong in 6 of 6 invocations
+   (error equal to the size of the result) and the False arm was always right. In fp32 (`--dtype float32`) both arms were right,
+   so a clean fp32 run does not clear the setting. On an earlier run it was clean 2 times in 5, so run it several times.
    Torch's default is False. Only an explicit True is dangerous. Torch takes the first name that is set of
    `PYTORCH_CUDA_ALLOC_CONF`, `PYTORCH_HIP_ALLOC_CONF`, `PYTORCH_ALLOC_CONF`, and some programs set the first one to True when it is unset,
    so exporting only `PYTORCH_ALLOC_CONF=expandable_segments:False` may not be enough.
