@@ -29,7 +29,7 @@ For our R9700 (gfx1201):
 
     pip install --index-url https://stable.repo.amd.com/rocm/whl-next/ "torch[device-gfx1201]==2.15.0+rocm10.2.0"
 
-Other cards need another name. As far as we know the RX 9060 class is gfx1200. Check AMD's index for your card.
+Other cards need another name. The RX 9060 XT is gfx1200. Check AMD's index for your card.
 To see your architecture:
 
     python -c "import torch; print(torch.cuda.get_device_properties(0).gcnArchName)"
@@ -87,6 +87,10 @@ Run the same test with the card at the clock and power limit you really use. Our
    At a forced low clock (0.49 GHz, low voltage and memory clock together) we saw 0 errors.
    So it depends on the card and on the clock. We do not know the cause (chip timing margin or a timing-dependent kernel defect).
    The hang part is in the public issue ROCm/TheRock#9279.
+   **Not seen on an RX 9060 XT (gfx1200).** Another user ran `op_loops.py gemm` in bf16 with hipBLASLt on torch 2.14.1+rocm7.2,
+   the same version that failed for us: 249,960 repeats in 120 s, no bad repeat, no hang, CPU check passed.
+   On our two R9700 cards the same loop gave 79 bad repeats in 4,451 and 161 in 38,972, and both cards hung within 8 seconds.
+   We do not know yet if the chip or the clock makes the difference.
 2. **torch 2.15.0+rocm10.2.0 did not show it in our tests.** Same training step, both cards, hipBLASLt on, full speed:
    100,000 steps per card with 0 gross errors and no hang. Single-kernel loops: 0 wrong in millions of repeats.
    Caveats: this only shows a rate below about 1 in 33,000 steps per card. On this build the half-precision gradients are

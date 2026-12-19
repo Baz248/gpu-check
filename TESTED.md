@@ -17,3 +17,23 @@ which does not show the fault. The default is now bfloat16, so `run_all.sh` now 
 
 An earlier run on 2026-12-13 gave the same gemm/conv/tall_gemm results. It is not used here, because the machine had a kernel
 memory fault during it (not caused by these tests).
+
+## Reports from other cards
+
+| Reported | Card | Torch | Command | Result |
+|---|---|---|---|---|
+| 2026-12 | Radeon RX 9060 XT, 8 GB (gfx1200) | 2.14.1+rocm7.2 | `op_loops.py gemm` bf16, hipBLASLt, CPU check; short runs, 30 s and 120 s | PASS: 249,960 repeats in the 120 s run, 0 bad, no hang |
+
+This was reported to us by the card's owner. We did not run it ourselves, and the clock during the run is not known.
+
+For comparison, the same loop on the same torch version on our two R9700 cards (gfx1201, about 3.3 GHz, 2026-12-01):
+
+| Card | Repeats before the hang | Bad repeats | Hang after |
+|---|---|---|---|
+| 0 | 4,451 | 79 | 1.5 s |
+| 1 | 38,972 | 161 | 7.9 s |
+
+0 bad in 249,960 repeats means a rate below about 1 in 83,000 (95 %) on that card, under those conditions. It does not clear other cards.
+
+Have you run these tests on another card? Open an issue with the card, the torch version, the command and the last `RESULT:` line.
+
