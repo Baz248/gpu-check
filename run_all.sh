@@ -13,6 +13,9 @@ export HIP_VISIBLE_DEVICES=$CARD
 LOG=out/run_all_$(date +%Y%m%d_%H%M%S).log
 {
 $PY -c "import torch;print('torch',torch.__version__,'| device',torch.cuda.get_device_name(0),'| HIP_VISIBLE_DEVICES',$CARD)" || exit 2
+for v in TORCH_BLAS_PREFER_HIPBLASLT ROCBLAS_USE_HIPBLASLT; do
+  [ "${!v}" = 0 ] && echo "NOTE: $v=0 is set in your shell. That is not torch's default. With both switches at 0 hipBLASLt is not used at all. Unset it to test the default."
+done
 declare -A R
 run() { name=$1; shift; echo; echo "=== $name"; t=$(date +%s); "$@"; rc=$?; R[$name]="rc=$rc ($(( $(date +%s)-t )) s)"; }
 run gemm_bf16   $PY op_loops.py gemm --dtype bfloat16 --seconds $SEC --cpu-check --tag gemm_bf16

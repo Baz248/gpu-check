@@ -16,7 +16,7 @@ Everything here is plain Python plus one shell script. MIT licence.
 | Script | What it does | Catches |
 |---|---|---|
 | `op_loops.py` | Repeats one operation (gemm, mm or conv) many times. Compares every repeat bit for bit with a reference. With `--cpu-check` it also compares with a CPU fp32 result. | Results that change from run to run. With `--cpu-check`: results that repeat but are wrong. A hang (no repeat finishes in 20 s). |
-| `tall_gemm.py` | Matmul `x @ w.T` with a very large number of rows and a small K and N, compared with a chunked CPU result. | Wrong values on tall matmuls (rows above 2^19 or 2^22). |
+| `tall_gemm.py` | Matmul `x @ w.T` with a very large number of rows and a small K and N, compared with a chunked CPU result. | Wrong values on tall matmuls (rows above a limit between 2^19 and 2^22; it depends on the type and the build). |
 | `alloc_check.py` | A small 3-D conv forward and backward in fresh processes with `expandable_segments:True`, with `:False`, and on the CPU. Prints the allocator setting read back inside each process. | A PyTorch memory-allocator setting that gives wrong or changing results. |
 | `run_all.sh` | Runs all of the above on one card. About 5 to 10 minutes. | |
 
@@ -59,7 +59,8 @@ A short run only shows a fault that is frequent. For a rare fault run longer, on
     HIP_VISIBLE_DEVICES=0 python op_loops.py gemm --dtype bfloat16 --seconds 3600 --cpu-check --tag soak_gemm_bf16
     HIP_VISIBLE_DEVICES=0 python op_loops.py gemm --dtype float16  --seconds 3600 --cpu-check --tag soak_gemm_fp16
 
-Useful options of `op_loops.py`: `--lib rocblas` or `--lib hipblaslt` (choose the BLAS library torch prefers),
+Useful options of `op_loops.py`: `--lib rocblas` or `--lib hipblaslt` (choose the BLAS library torch prefers;
+for rocBLAS's own kernels also set `ROCBLAS_USE_HIPBLASLT=0`),
 `--sync_each` (one multiply at a time), `--m/--n/--k` (your own shape; use `mm` mode), `--hang_exit_s 0` (never exit on a hang).
 Run the same test with the card at the clock and power limit you really use. Our fault depended on them (see below).
 
@@ -99,15 +100,29 @@ Run the same test with the card at the clock and power limit you really use. Our
    1,000 clean steps does not prove a card clean. One of our cards failed about 1 step in 360 and the other about 1 in 8,000.
 3. **Tall matmuls.** `x @ w.T` with x (M, K), w (N, K) and small K and N gave wrong numbers silently.
    On torch 2.11 with hipBLASLt (default there): wrong for M above 2^19 = 524,288 (fp32, K and N up to 64).
-   On torch 2.14 with rocBLAS: wrong for M above 2^22 = 4,194,304, for fp32, bf16 and fp16.
-   On torch 2.15.0+rocm10.2.0 `tall_gemm.py` still finds it at M = 2^22 + 1 (see `TESTED.md`).
-   Fix on our side: split the rows into chunks below the limit.
+   On torch 2.14 with rocBLAS: wrong for M above 2^22 = 4,194,304 for fp32 and bf16. fp16 (and bf16 with K = N = 256) was right at
+   2^21 rows and already wrong at 2^22 - 1.
+   On torch 2.15.0+rocm10.2.0 with default settings the real types (fp32, bf16, fp16, fp64) were right in all our tests: up to
+   8,388,609 rows with K = N = 3, and up to 4,194,305 rows with K = 64 and K = 256.
+   Complex types (complex64 in torch, complex128 in a direct rocBLAS call) are still wrong for M above 2^21 = 2,097,152, because
+   hipBLASLt has no kernel for them.
+   **Correction (December 2026):** we wrote here that `tall_gemm.py` fails on this build. For fp32 and bf16 it fails only when hipBLASLt is
+   switched off, and our shell did that (`TORCH_BLAS_PREFER_HIPBLASLT=0` and `ROCBLAS_USE_HIPBLASLT=0`, set long ago as a workaround).
+   With both switches at 0, fp32 is wrong for M above 2^22, and so is bf16 with K = 3 and 64 (with K = 256 bf16 was right at
+   2^22 + 1 rows, the most we tried). fp16 and fp64 are wrong for M above 2^21, fp16 with K = 256 above 2^20.
+   If you set these switches for an older build, remove them on this one. `tall_gemm.py` now prints both switches, and `run_all.sh`
+   warns when one of them is 0.
+   The cause is known: rocBLAS's own kernels cut the rows into tiles and number the tiles. On gfx12 cards like ours this number has only
+   16 bits, so after 65,536 tiles it starts again at 0, and the rows of the later tiles are never written (ROCm/rocm-libraries#17127).
+   The fix, pull request #16116, was approved but not merged on 2026-12-22. hipBLASLt had the same fault; ROCm 10.1 fixed it.
+   Fix on our side: chunks of at most 2^19 rows (right in every case above).
 4. **`expandable_segments:True` gave silent wrong results.** On torch 2.15.0+rocm10.2.0 we saw non-repeatable results
    (different numbers on every run, about half of the values off by more than 0.01, no error message) in a 3-D conv network.
    With `expandable_segments:False` the results were repeatable and matched the CPU. `alloc_check.py` shows this on a small conv.
    On one card with torch 2.15.0+rocm10.2.0, in bf16 (the default), the True arm was wrong in 6 of 6 invocations
    (error equal to the size of the result) and the False arm was always right. In fp32 (`--dtype float32`) both arms were right,
    so a clean fp32 run does not clear the setting. On an earlier run it was clean 2 times in 5, so run it several times.
+   The runs of 2026-12-14 (6 in bf16, 1 in fp32) had hipBLASLt off (see `TESTED.md`). We have not repeated them with it on.
    Torch's default is False. Only an explicit True is dangerous. Torch takes the first name that is set of
    `PYTORCH_CUDA_ALLOC_CONF`, `PYTORCH_HIP_ALLOC_CONF`, `PYTORCH_ALLOC_CONF`, and some programs set the first one to True when it is unset,
    so exporting only `PYTORCH_ALLOC_CONF=expandable_segments:False` may not be enough.
